@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>鏡餅積み</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@700&display=swap" rel="stylesheet">
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Noto Serif JP', serif;
+            touch-action: none;
+            background-image: url('https://sozaino.site/wp-content/uploads/2021/12/gantan1.png');
+            background-size: cover;
+            background-position: center;
+            color: white;
+            overscroll-behavior: none;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 480px;
+            margin: 0 auto;
+            background-color: #d9333f;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+            display: flex;
+            flex-direction: column;
+            height: 100vh; 
+            height: 100dvh; 
+        }
+
+        .ui-header {
+            padding: 15px 20px 5px 20px;
+            padding-top: calc(15px + env(safe-area-inset-top)); 
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-shrink: 0;
+        }
+        
+        .title-group {
+            display: flex;
+            align-items: baseline;
+            gap: 8px;
+        }
+        h1 { margin: 0; font-size: 20px; }
+        #rank-label {
+            font-size: 14px;
+            background: rgba(255,255,255,0.2);
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-weight: normal;
+        }
+        
+        .pause-btn {
+            background: rgba(255, 255, 255, 0.2);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 20px;
+            padding: 5px 12px;
+            color: white;
+            font-size: 14px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            font-family: inherit;
+        }
+        .pause-btn span { margin-right: 5px; font-size: 16px; }
+
+        .score-panel {
+            padding: 0 20px 10px;
+            font-size: 16px;
+            flex-shrink: 0;
+            display: flex;
+            gap: 20px;
+            align-items: center;
+        }
+        .score-item { 
+            display: flex; 
+            align-items: center; 
+            margin-bottom: 0;
+            white-space: nowrap;
+        }
+        .score-icon { margin-right: 6px; font-size: 18px; }
+
+        #canvas-container {
+            flex-grow: 1;
+            position: relative;
+            overflow: hidden;
+            min-height: 0; 
+        }
+        canvas { display: block; width: 100%; height: 100%; }
+
+        .ui-footer {
+            padding: 20px 20px calc(60px + env(safe-area-inset-bottom)) 20px;
+            display: flex;
+            justify-content: center;
+            background: transparent;
+            flex-shrink: 0;
+            position: relative;
+            z-index: 10;
+        }
+        #finish-btn {
+            background-color: white;
+            color: #d9333f;
+            border: none;
+            padding: 15px 0;
+            font-size: 18px;
+            border-radius: 30px;
+            cursor: pointer;
+            font-family: inherit;
+            font-weight: bold;
+            width: 90%;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: transform 0.1s, background-color 0.2s;
+        }
+        #finish-btn:active { transform: translateY(2px); box-shadow: none; }
+        #finish-btn:disabled { background-color: #f0f0f0; color: #aaa; cursor: not-allowed; }
+        .mikan-icon { margin-right: 10px; font-size: 24px; }
+
+        #overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.8); 
+            z-index: 15;
+            display: none;
+        }
+
+        .modal {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(255, 255, 255, 0.98);
+            width: 85%; 
+            max-width: 320px;
+            box-sizing: border-box;
+            padding: 25px 20px;
+            border: 3px solid #d9333f;
+            border-radius: 15px;
+            text-align: center;
+            display: none;
+            pointer-events: auto;
+            z-index: 20;
+            color: #333;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+
+        #message h2 { margin: 0 0 15px 0; font-size: 22px; color: #d9333f; }
+        #final-score { font-size: 26px; font-weight: bold; margin: 10px 0; }
+        #final-rank { font-size: 18px; color: #d9333f; margin-bottom: 15px; font-weight: bold; }
+        
+        #pause-modal h2 { margin: 0 0 15px 0; font-size: 22px; color: #d9333f; border-bottom: 1px solid #eee; padding-bottom: 10px; }
+        .rules-content { text-align: left; font-size: 14px; margin-bottom: 20px; color: #555; line-height: 1.6; }
+        .rules-content h3 { font-size: 16px; color: #d9333f; margin: 0 0 5px 0; }
+        .rules-content p { margin: 5px 0; }
+        
+        .modal-btn {
+            background-color: #d9333f;
+            color: white;
+            border: none;
+            padding: 12px 0;
+            width: 100%;
+            font-size: 16px;
+            border-radius: 20px;
+            cursor: pointer;
+            margin-top: 10px;
+            font-family: inherit;
+            white-space: nowrap;
+        }
+        .modal-btn.secondary {
+            background-color: #888;
+        }
+
+        .floating-score {
+            position: absolute;
+            color: #ffeb3b;
+            font-weight: bold;
+            font-size: 20px;
+            pointer-events: none;
+            animation: floatUp 1s ease-out forwards;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.5);
+            z-index: 10;
+            white-space: nowrap;
+        }
+        @keyframes floatUp {
+            0% { opacity: 1; transform: translateY(0); }
+            100% { opacity: 0; transform: translateY(-50px); }
+        }
+
+        .rank-up-notify {
+            position: absolute;
+            top: 40%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0.5);
+            color: #fff;
+            background: rgba(217, 51, 63, 0.9);
+            padding: 20px 40px;
+            border-radius: 50px;
+            font-size: 24px;
+            font-weight: bold;
+            border: 4px solid #ffeb3b;
+            box-shadow: 0 0 20px rgba(255, 235, 59, 0.5);
+            z-index: 30;
+            opacity: 0;
+            pointer-events: none;
+            animation: popInAndOut 2s ease-out forwards;
+            white-space: nowrap;
+            text-align: center;
+        }
+        .rank-up-sub {
+            display: block;
+            font-size: 14px;
+            margin-top: 5px;
+            color: #ffeb3b;
+        }
+
+        @keyframes popInAndOut {
+            0% { opacity: 0; transform: translate(-50%, -50%) scale(0.5); }
+            10% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); }
+            20% { transform: translate(-50%, -50%) scale(1.0); }
+            80% { opacity: 1; transform: translate(-50%, -50%) scale(1.0); }
+            100% { opacity: 0; transform: translate(-50%, -60%) scale(1.0); }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="overlay"></div>
+
+    <div id="game-container">
+        <div class="ui-header">
+            <div class="title-group">
+                <h1>鏡餅積み</h1>
+                <div id="rank-label">見習い</div>
+            </div>
+            <button class="pause-btn" onclick="openPauseMenu()"><span>⏸️</span> 一時停止</button>
+        </div>
+        <div class="score-panel">
+            <div class="score-item">
+                <span class="score-icon">🏔️</span>
+                <span id="height-display">0</span>cm
+            </div>
+            <div class="score-item">
+                <span class="score-icon">💰</span>
+                <span id="current-score">0</span>pt
+            </div>
+        </div>
+
+        <div id="canvas-container">
+            <canvas id="world"></canvas>
+        </div>
+
+        <div class="ui-footer">
+            <button id="finish-btn" onclick="activateMikanMode()">
+                <span class="mikan-icon">🍊</span> みかんを乗せて完成させる
+            </button>
+        </div>
+    </div>
+
+    <div id="message" class="modal">
+        <h2 id="msg-title">😱 崩れました...</h2>
+        <div id="final-rank">称号: 見習い</div>
+        <div id="final-score">記録: 0cm</div>
+        <button class="modal-btn" onclick="resetGame()">もう一度挑戦</button>
+    </div>
+
+    <div id="pause-modal" class="modal">
+        <h2>⏸️ 一時停止</h2>
+        <div id="rules-content" class="rules-content">
+            </div>
+        <button class="modal-btn" onclick="resumeGame()">▶ 再開する</button>
+        <button class="modal-btn secondary" onclick="resetGame()">🔄 最初からにする</button>
+    </div>
+
+    <script>
+        const Engine = Matter.Engine,
+              Runner = Matter.Runner,
+              Bodies = Matter.Bodies,
+              Body = Matter.Body,
+              Composite = Matter.Composite,
+              Events = Matter.Events;
+
+        let engine, canvas, context;
+        let width, height;
+        let isMikanMode = false;
+        let isGameOver = false;
+        let isFixed = false;
+        let isPaused = false;
+        
+        let currentMouseX = 0;
+        let currentMouseY = 150;
+
+        let stackObjects = [];
+        let gameScore = 0;
+        let towerHeightCm = 0;
+        
+        let groundY;
+        let groundWidth = 120;
+        let currentTowerTopY;
+        let nextMochiSize = { w: 0, h: 0 };
+
+        let cameraOffset = 0;
+        let targetCameraOffset = 0;
+        let lastHighestY;
+        
+        let isScrolling = false;
+        let lastTouchY = 0;
+
+        const RANKS = [
+            { threshold: 0, name: "見習い" },
+            { threshold: 3000, name: "駆け出し" },
+            { threshold: 10000, name: "一人前" },
+            { threshold: 50000, name: "熟練者" },
+            { threshold: 200000, name: "達人" },
+            { threshold: 1000000, name: "名人" },
+            { threshold: 5000000, name: "人間国宝" },
+            { threshold: 20000000, name: "餅神" },
+            { threshold: 100000000, name: "創造神" }
+        ];
+        let currentRankIndex = 0;
+
+        function init() {
+            const container = document.getElementById('canvas-container');
+            width = container.clientWidth;
+            height = container.clientHeight;
+            canvas = document.getElementById('world');
+            canvas.width = width;
+            canvas.height = height;
+            context = canvas.getContext('2d');
+
+            updateRulesText();
+
+            currentMouseX = width / 2;
+            groundY = height - 100; 
+            currentTowerTopY = groundY;
+            lastHighestY = groundY;
+
+            engine = Engine.create();
+            engine.world.gravity.y = 1.2;
+
+            const ground = Bodies.rectangle(width / 2, groundY + 30, groundWidth * 1.2, 60, { 
+                isStatic: true,
+                label: 'Ground',
+                friction: 0.8
+            });
+            Composite.add(engine.world, [ground]);
+
+            Events.on(engine, 'collisionStart', function(event) {
+                const pairs = event.pairs;
+                pairs.forEach(pair => {
+                    if (pair.bodyA.isActiveDrop) pair.bodyA.isActiveDrop = false;
+                    if (pair.bodyB.isActiveDrop) pair.bodyB.isActiveDrop = false;
+                });
+            });
+
+            calculateNextMochiSize();
+            
+            const updatePos = (x, y) => {
+                const rect = canvas.getBoundingClientRect();
+                currentMouseX = x - rect.left;
+                currentMouseY = Math.max(20, Math.min(y - rect.top, height - 50)); 
+            };
+
+            canvas.addEventListener('mousemove', e => updatePos(e.clientX, e.clientY));
+            
+            canvas.addEventListener('mouseup', (e) => {
+                if(e.button !== 0) return;
+                handleInput();
+            });
+            
+            canvas.addEventListener('wheel', (e) => {
+                if (isGameOver || isPaused) return;
+                e.preventDefault(); 
+                targetCameraOffset -= e.deltaY * 1.0;
+                if (targetCameraOffset < 0) targetCameraOffset = 0;
+            }, {passive: false});
+
+            canvas.addEventListener('touchstart', (e) => {
+                if (isPaused) return;
+                e.preventDefault();
+                if (e.touches.length === 2) {
+                    isScrolling = true;
+                    lastTouchY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+                } else if (e.touches.length === 1) {
+                    isScrolling = false;
+                    updatePos(e.touches[0].clientX, e.touches[0].clientY);
+                }
+            }, {passive: false});
+
+            canvas.addEventListener('touchmove', (e) => {
+                if (isPaused) return;
+                e.preventDefault();
+                if (e.touches.length === 2) {
+                    isScrolling = true;
+                    const currentY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+                    const deltaY = currentY - lastTouchY;
+                    targetCameraOffset += deltaY * 1.5;
+                    if (targetCameraOffset < 0) targetCameraOffset = 0;
+                    lastTouchY = currentY;
+                } else if (e.touches.length === 1) {
+                    updatePos(e.touches[0].clientX, e.touches[0].clientY);
+                }
+            }, {passive: false});
+
+            canvas.addEventListener('touchend', (e) => {
+                if (isPaused) return;
+                e.preventDefault();
+                if (isScrolling) {
+                    if (e.touches.length === 0) {
+                        isScrolling = false;
+                    }
+                    return;
+                }
+                handleInput();
+            }, {passive: false});
+
+            renderLoop();
+        }
+
+        function updateRulesText() {
+            const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+            const rulesDiv = document.getElementById('rules-content');
+            
+            if (isTouch) {
+                rulesDiv.innerHTML = `
+                    <h3>📜 遊び方</h3>
+                    <p>1. <strong>1本指</strong>で位置を決め、離すと餅が落ちます。</p>
+                    <p>2. <strong>2本指</strong>で画面を上下にスクロールし、足元を確認できます。</p>
+                    <p>3. <strong>高い位置</strong>から落とすほど高得点！(80px未満は0点)</p>
+                    <p>4. 最後は「🍊完成」ボタンでみかんを乗せてフィニッシュ。</p>
+                `;
+            } else {
+                rulesDiv.innerHTML = `
+                    <h3>📜 遊び方</h3>
+                    <p>1. <strong>マウス</strong>で位置を決め、クリック(離した時)で餅が落ちます。</p>
+                    <p>2. <strong>ホイール</strong>で画面を上下にスクロールし、足元を確認できます。</p>
+                    <p>3. <strong>高い位置</strong>から落とすほど高得点！(80px未満は0点)</p>
+                    <p>4. 最後は「🍊完成」ボタンでみかんを乗せてフィニッシュ。</p>
+                `;
+            }
+        }
+
+        function openPauseMenu() {
+            if (isGameOver) return;
+            isPaused = true;
+            document.getElementById('overlay').style.display = 'block';
+            document.getElementById('pause-modal').style.display = 'block';
+        }
+
+        function resumeGame() {
+            isPaused = false;
+            document.getElementById('overlay').style.display = 'none';
+            document.getElementById('pause-modal').style.display = 'none';
+        }
+
+        function calculateScore(spawnY, mochiWidth) {
+            const dropDistance = Math.max(0, currentTowerTopY - spawnY);
+            if (dropDistance < 80) return 0;
+            let heightPoint = Math.floor(Math.pow(dropDistance, 2.8) / 2500);
+            const sizeMultiplier = mochiWidth / 80;
+            return Math.floor(heightPoint * sizeMultiplier);
+        }
+
+        function checkRankUpdate() {
+            let nextIndex = currentRankIndex;
+            for (let i = RANKS.length - 1; i >= 0; i--) {
+                if (gameScore >= RANKS[i].threshold) {
+                    nextIndex = i;
+                    break;
+                }
+            }
+
+            if (nextIndex > currentRankIndex) {
+                currentRankIndex = nextIndex;
+                const newRankName = RANKS[currentRankIndex].name;
+                document.getElementById('rank-label').innerText = newRankName;
+                showRankUpEffect(newRankName);
+            }
+        }
+
+        function showRankUpEffect(rankName) {
+            const div = document.createElement('div');
+            div.className = 'rank-up-notify';
+            div.innerHTML = `ランクアップ！<br>${rankName}<span class="rank-up-sub">おめでとう！</span>`;
+            document.getElementById('canvas-container').appendChild(div);
+            setTimeout(() => div.remove(), 2500);
+        }
+
+        function renderLoop() {
+            if (!canvas) return;
+
+            if (!isPaused) {
+                Engine.update(engine, 1000 / 60);
+                cameraOffset += (targetCameraOffset - cameraOffset) * 0.1;
+            }
+
+            context.clearRect(0, 0, width, height);
+            context.save();
+            context.translate(0, cameraOffset);
+
+            const bodies = Composite.allBodies(engine.world);
+            bodies.forEach(body => {
+                context.save();
+                context.translate(body.position.x, body.position.y);
+                context.rotate(body.angle);
+                if (body.renderOffset) context.translate(-body.renderOffset.x, -body.renderOffset.y);
+
+                if (body.label === 'Mochi') {
+                    drawMochi(context, body.bounds.max.x - body.bounds.min.x, body.bounds.max.y - body.bounds.min.y);
+                } else if (body.label === 'Mikan') {
+                    drawMikan(context, body.circleRadius);
+                }
+                context.restore();
+            });
+            
+            drawSanbo(context, width / 2, groundY);
+
+            if (!isGameOver && !isFixed && !isPaused && !isScrolling) {
+                const worldMouseY = currentMouseY - cameraOffset;
+                context.save();
+                context.translate(currentMouseX, worldMouseY);
+                
+                const spawnY = currentMouseY - cameraOffset;
+                const expectedPoints = calculateScore(spawnY, nextMochiSize.w);
+
+                context.font = "bold 16px sans-serif";
+                context.textAlign = "left";
+                
+                let labelText = `+${expectedPoints.toLocaleString()}pt`;
+                let labelColor = "#ffeb3b"; 
+
+                if (expectedPoints === 0) {
+                    labelText = "低すぎます(0pt)";
+                    labelColor = "#cccccc"; 
+                } else if (expectedPoints > 10000) {
+                    labelColor = "#ff5555"; 
+                    labelText += " 🔥";
+                }
+
+                context.strokeStyle = "rgba(0,0,0,0.8)";
+                context.lineWidth = 4;
+                context.strokeText(labelText, 45, 5);
+                
+                context.fillStyle = labelColor;
+                context.fillText(labelText, 45, 5);
+
+                context.globalAlpha = 0.7;
+                if (isMikanMode) {
+                    drawMikan(context, 25);
+                } else {
+                    drawMochi(context, nextMochiSize.w, nextMochiSize.h);
+                }
+                context.restore();
+            }
+
+            context.restore(); 
+            
+            if (!isPaused) {
+                checkGameState();
+            }
+            requestAnimationFrame(renderLoop);
+        }
+
+        function drawSanbo(ctx, x, y) {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.fillStyle = '#e0c38c'; 
+            ctx.strokeStyle = '#5e4a32'; 
+            ctx.lineWidth = 3;
+            
+            const oshikiW = groundWidth + 20;
+            const oshikiH = 20;
+            ctx.fillRect(-oshikiW/2, 0, oshikiW, oshikiH);
+            ctx.strokeRect(-oshikiW/2, 0, oshikiW, oshikiH);
+            
+            const douW = groundWidth - 20;
+            const douH = 50;
+            ctx.fillRect(-douW/2, oshikiH, douW, douH);
+            ctx.strokeRect(-douW/2, oshikiH, douW, douH);
+            
+            ctx.fillStyle = '#5e4a32';
+            ctx.beginPath();
+            ctx.arc(0, oshikiH + douH/2, 12, 0, Math.PI * 2);
+            ctx.fill();
+            
+            ctx.restore();
+        }
+
+        function drawMochi(ctx, w, h) {
+            ctx.fillStyle = '#ffffff';
+            ctx.shadowColor = 'rgba(0,0,0,0.1)';
+            ctx.shadowBlur = 10;
+            ctx.shadowOffsetY = 5;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowColor = 'transparent';
+            ctx.fillStyle = 'rgba(255,255,255,0.8)';
+            ctx.beginPath();
+            ctx.ellipse(-w / 6, -h / 6, w / 8, h / 10, 0, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        function drawMikan(ctx, r) {
+            ctx.fillStyle = '#ff9800';
+            ctx.beginPath();
+            ctx.arc(0, 0, r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#4caf50';
+            ctx.beginPath();
+            ctx.ellipse(0, -r, 8, 4, Math.PI/4, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        
+        function calculateNextMochiSize() {
+            const count = stackObjects.length;
+            let w, h;
+            const luck = Math.random();
+            if (luck < 0.15) { w = 180 + Math.random() * 40; } 
+            else if (luck < 0.3) { w = 50 + Math.random() * 20; } 
+            else { 
+                let base = Math.max(70, 150 - count * 4);
+                w = base + (Math.random() * 60 - 30); 
+            }
+            w = Math.max(45, Math.min(w, 220)); 
+            h = w * (0.45 + Math.random() * 0.15); 
+            h = Math.max(25, Math.min(h, 90));
+            nextMochiSize = { w: w, h: h };
+        }
+
+        function handleInput() {
+            if (isGameOver || isFixed || isPaused) return;
+            
+            const spawnX = currentMouseX;
+            const spawnY = currentMouseY - cameraOffset;
+
+            const pointsAdded = calculateScore(spawnY, nextMochiSize.w);
+            gameScore += pointsAdded;
+            
+            checkRankUpdate();
+            updateScoreUI();
+            
+            let color = '#ffeb3b';
+            let text = `+${pointsAdded.toLocaleString()}pt`;
+            
+            if (pointsAdded === 0) {
+                color = '#ccc';
+                text = "低すぎます...(0pt)";
+            } else if (pointsAdded > 10000) {
+                color = '#ff5555';
+                text += " 🔥";
+            }
+            
+            showFloatingText(text, currentMouseX + 20, currentMouseY, color);
+
+            if (isMikanMode) {
+                const mikan = Bodies.circle(spawnX, spawnY, 25, {
+                    label: 'Mikan', restitution: 0.3, friction: 0.4, density: 0.002
+                });
+                mikan.isActiveDrop = true;
+                Composite.add(engine.world, mikan);
+                stackObjects.push(mikan);
+                isGameOver = true;
+                document.getElementById('finish-btn').disabled = true;
+                setTimeout(finalizeScore, 3000); 
+            } else {
+                const w = nextMochiSize.w;
+                const h = nextMochiSize.h;
+                const mochi = Bodies.rectangle(spawnX, spawnY, w, h, {
+                    label: 'Mochi', chamfer: { radius: h/2 - 2 }, restitution: 0.3, friction: 0.4, density: 0.005
+                });
+                const comOffsetX = (Math.random() - 0.5) * w * 0.3;
+                Body.setCentre(mochi, { x: comOffsetX, y: 0 }, true);
+                mochi.renderOffset = { x: comOffsetX, y: 0 };
+                mochi.isActiveDrop = true;
+                Composite.add(engine.world, mochi);
+                stackObjects.push(mochi);
+                calculateNextMochiSize();
+            }
+        }
+
+        function checkGameState() {
+            if (isFixed) return;
+            let minY = groundY;
+            let isFallen = false;
+            const deadLineY = groundY + 150; 
+
+            stackObjects.forEach(body => {
+                if (body.position.y > deadLineY) isFallen = true;
+                if (!body.isActiveDrop && body.position.y < minY) minY = body.position.y;
+            });
+
+            currentTowerTopY = minY - 15;
+
+            if (minY < lastHighestY) {
+                targetCameraOffset += (lastHighestY - minY);
+                lastHighestY = minY;
+            }
+
+            if (isFallen && (!isGameOver || isMikanMode)) endGame(false);
+
+            if (stackObjects.length > 0 && !isFallen) {
+                const currentHeightPx = Math.max(0, groundY - minY);
+                towerHeightCm = Math.floor(currentHeightPx / 15); 
+                updateScoreUI();
+            }
+        }
+
+        function updateScoreUI() {
+            document.getElementById('height-display').innerText = towerHeightCm.toLocaleString();
+            document.getElementById('current-score').innerText = gameScore.toLocaleString();
+        }
+
+        function activateMikanMode() {
+            if (stackObjects.length === 0) return;
+            isMikanMode = true;
+            const btn = document.getElementById('finish-btn');
+            btn.innerHTML = '<span class="mikan-icon">🍊</span> みかんを乗せたら完成';
+            btn.disabled = true;
+        }
+
+        function finalizeScore() {
+            const mikan = stackObjects.find(b => b.label === 'Mikan');
+            if (mikan && mikan.position.y < groundY + 100) {
+                stackObjects.forEach(body => Body.setStatic(body, true));
+                isFixed = true;
+                endGame(true);
+            } else {
+                endGame(false);
+            }
+        }
+
+        function endGame(isSuccess) {
+            isGameOver = true;
+            document.getElementById('overlay').style.display = 'block'; 
+            const msgBox = document.getElementById('message');
+            const title = document.getElementById('msg-title');
+            const finalScoreEl = document.getElementById('final-score');
+            const finalRankEl = document.getElementById('final-rank');
+            
+            msgBox.style.display = 'block';
+            
+            finalRankEl.innerText = `称号: ${RANKS[currentRankIndex].name}`;
+
+            if (isSuccess) {
+                title.innerText = "🎊 完成！おめでとう 🎊";
+                title.style.color = "#f08300";
+                finalScoreEl.innerHTML = `高さ: ${towerHeightCm}cm<br>得点: ${gameScore.toLocaleString()}pt`;
+            } else {
+                title.innerText = "😱 崩れました...";
+                title.style.color = "#d9333f";
+                finalScoreEl.innerText = `記録: ${towerHeightCm}cm (失敗)`;
+            }
+        }
+
+        function showFloatingText(text, x, y, color) {
+            const div = document.createElement('div');
+            div.className = 'floating-score';
+            div.innerText = text;
+            div.style.left = `${x}px`; div.style.top = `${y}px`;
+            if(color) div.style.color = color;
+            document.getElementById('canvas-container').appendChild(div);
+            setTimeout(() => div.remove(), 1000);
+        }
+
+        function resetGame() { location.reload(); }
+
+        window.addEventListener('resize', () => {
+            location.reload();
+        });
+
+        window.onload = init;
+    </script>
+</body>
+</html>
